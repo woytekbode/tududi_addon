@@ -19,6 +19,11 @@ import urllib.request
 APP_REPO = os.environ.get("APP_REPO", "chrisvel/tududi")
 ADDONS = {"dev": "tududi-addon-dev", "stable": "tududi-addon"}
 PLAN_FILE = os.environ.get("PLAN_FILE", "plan.json")
+# Highest upstream major version to propose. tududi 2.0 dropped SQLite
+# (PostgreSQL only, no in-place upgrade), so 2.x needs a hand-made migration
+# PR; the automation must not open a mechanical bump to it. Raise or set to ""
+# once the addon is ready for the next major.
+MAX_MAJOR = os.environ.get("MAX_UPSTREAM_MAJOR", "1")
 
 TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$")
 CLONE_RE = re.compile(r"(--branch\s+)(v\S+)(\s+https://github\.com/chrisvel/tududi)")
@@ -85,6 +90,12 @@ def version_gt(new, old):
 
 def cmd_plan(args):
     tags = upstream_tags()
+    if MAX_MAJOR:
+        capped = [t for t in tags if semver_key(t)[0] <= int(MAX_MAJOR)]
+        if capped != tags:
+            print(f"::warning::Ignoring upstream tags above major {MAX_MAJOR} "
+                  f"(newest: {tags[-1]}); those need a hand-made PR.", file=sys.stderr)
+        tags = capped
     latest = tags[-1]
     latest_stable = [t for t in tags if not is_pre(t)][-1]
     wanted = {"dev": latest, "stable": latest_stable}
